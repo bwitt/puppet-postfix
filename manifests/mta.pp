@@ -15,10 +15,14 @@ class postfix::mta (
 
   $_mydestination = pick($mydestination, $postfix::mydestination)
   $_mynetworks = pick($mynetworks, $postfix::mynetworks)
-  $_relayhost = pick($relayhost, $postfix::relayhost)
+  $_relayhost = [$relayhost, $postfix::relayhost].filter |$r| { $r =~ String[1] }[0]
   $_masquerade_classes    = $masquerade_classes.lest || { $postfix::masquerade_classes }
   $_masquerade_domains    = $masquerade_domains.lest || { $postfix::masquerade_domains }
   $_masquerade_exceptions = $masquerade_exceptions.lest || { $postfix::masquerade_exceptions }
+
+  if $_relayhost =~ Undef {
+    fail("postfix::relayhost is required with mta or satellite; use 'direct' to deliver directly to the destination MX hosts")
+  }
 
   # If direct is specified then relayhost should be blank
   if ($_relayhost == 'direct') {

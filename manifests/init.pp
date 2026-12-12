@@ -224,6 +224,7 @@
 #
 # @param mynetworks
 #   A string to define the mynetworks parameter that holds trusted remote smtp clients (postconf(5)).
+#   Only used with mta or satellite.
 #   Example: `127.0.0.0/8, [::1]/128`.
 #
 # @param myorigin
@@ -241,6 +242,8 @@
 #
 # @param relayhost
 #   A string to define the relayhost parameter (postconf(5)).
+#   Required with mta or satellite. Use `direct` to set it empty and deliver
+#   directly to the destination MX hosts.
 #   Example: `smtp.example.com`.
 #
 # @param restart_cmd

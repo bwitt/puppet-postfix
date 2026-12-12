@@ -102,4 +102,7 @@ define postfix::map (
     #creates    => "${name}.db", # this prevents postmap from being run !
     refreshonly => true,
   }
+
+  # Postfix must not start before its lookup tables exist
+  Postfix::Map[$title] -> Class['postfix::service']
 }

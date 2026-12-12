@@ -1297,6 +1297,7 @@ Default value: `undef`
 Data type: `Optional[String]`
 
 A string to define where and how to deliver the mail (transport(5)).
+Without destination, the default transport is used (`:nexthop`).
 Example: `[smtp.google.com]:25`.
 
 Default value: `undef`

@@ -24,75 +24,44 @@ describe 'postfix::config' do
       context 'when not passing value' do
         it 'fails' do
           expect do
-            is_expected.to contain_augeas("set postfix 'foo'")
+            is_expected.to contain_concat__fragment('postfix main.cf foo')
           end.to raise_error(Puppet::Error, %r{can not be empty if ensure = present})
         end
       end
 
       context 'when passing wrong value for ensure' do
-        let(:params) do
-          {
-            value: 'bar',
-            ensure: 'running',
-          }
-        end
+        let(:params) { { value: 'bar', ensure: 'running' } }
 
         it 'fails' do
           expect do
-            is_expected.to contain_augeas("set postfix 'foo'")
+            is_expected.to contain_concat__fragment('postfix main.cf foo')
           end.to raise_error(Puppet::Error, %r{got 'running'})
         end
       end
 
       context 'when ensuring presence' do
-        let(:params) do
-          {
-            value: 'bar',
-            ensure: 'present',
-          }
-        end
+        let(:params) { { value: 'bar' } }
 
-        it {
-          is_expected.to contain_augeas("manage postfix 'foo'").with(
-            incl: postfix_main_cf_path,
-            lens: 'Postfix_Main.lns',
-            changes: "set foo 'bar'",
-          )
-        }
-      end
-
-      context 'when ensuring absence' do
-        let(:params) do
-          {
-            value: 'bar',
-            ensure: 'absent',
-          }
-        end
-
-        it {
-          is_expected.to contain_augeas("manage postfix 'foo'").with(
-            incl: postfix_main_cf_path,
-            lens: 'Postfix_Main.lns',
-            changes: 'rm foo',
-          )
-        }
+        it { is_expected.to contain_concat__fragment('postfix main.cf foo').with(target: postfix_main_cf_path, order: '50_foo', content: "foo = bar\n") }
+        it { is_expected.to contain_postfix__config('foo').that_notifies('Class[postfix::service]') }
       end
 
       context 'when ensuring blank' do
-        let(:params) do
-          {
-            value: 'bar',
-            ensure: 'blank',
-          }
-        end
+        let(:params) { { ensure: 'blank' } }
 
-        it {
-          is_expected.to contain_augeas("manage postfix 'foo'").with(
-            incl: postfix_main_cf_path,
-            lens: 'Postfix_Main.lns',
-            changes: 'clear foo',
-          )
-        }
+        it { is_expected.to contain_concat__fragment('postfix main.cf foo').with_content("foo =\n") }
+      end
+
+      context 'when ensuring absence' do
+        let(:params) { { ensure: 'absent' } }
+
+        it { is_expected.not_to contain_concat__fragment('postfix main.cf foo') }
+      end
+
+      context 'with a multi-line value' do
+        let(:params) { { value: "a,\nb,\n  c\n" } }
+
+        it { is_expected.to contain_concat__fragment('postfix main.cf foo').with_content("foo = a,\n    b,\n    c\n") }
       end
     end
   end

@@ -1,0 +1,8 @@
+---
+postfix::configs:
+  compatibility_level:
+    value: '3.10'
+  smtp_tls_security_level:
+    ensure: 'absent'
+  message_size_limit:
+    value: '51200000'

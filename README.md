@@ -16,6 +16,51 @@
 * Support for mailman
 * Support for LDAP
 
+## main.cf
+
+Puppet manages the whole `main.cf`. It only contains the settings in the
+`configs` parameter or declared with `postfix::config`, plus the ones this
+module sets, sorted by name.
+
+The module data sets `postfix::configs` to the settings each supported OS (and
+Solaris) packages in `main.cf` that differ from Postfix's built-in defaults,
+such as `compatibility_level` and TLS. `postfix::configs` is merged across Hiera
+levels, so set your own keys in Hiera. A key replaces a default and
+`ensure: absent` drops it:
+
+```yaml
+postfix::configs:
+  smtpd_banner:
+    value: '$myhostname ESMTP'
+  smtpd_tls_security_level:
+    value: 'encrypt'
+  biff:
+    ensure: 'absent'
+```
+
+Passing `configs` to a resource-like declaration, such as
+`class { 'postfix': configs => {...} }`, skips Hiera and drops every packaged
+default, including `compatibility_level`.
+
+### Upgrading from Augeas-managed main.cf
+
+Earlier versions edited the existing `main.cf` one setting at a time with
+Augeas. Now every setting Puppet does not declare is removed on the first run,
+including hand edits and settings written by other tools.
+
+* Preview the change with `puppet agent -t --noop`: the diff of `main.cf` lists
+  every line that would be removed. Move the ones you need into `configs`.
+* Declaring `postfix::config` directly for a setting the module data sets, such
+  as `smtpd_tls_cert_file`, fails as a duplicate declaration. Set it in
+  `configs` instead.
+* `postfix::configs` is now merged across Hiera levels instead of the most
+  specific level replacing the others.
+* `main.cf` is a `concat` resource, not a `file`. Code that refers to
+  `File['/etc/postfix/main.cf']` fails to compile; use
+  `Concat['/etc/postfix/main.cf']` instead. Other edits to `main.cf`, such as
+  your own `augeas` resources, are reverted on every run.
+* The `maincf_source` parameter is removed.
+
 ## `$` in Postfix maps
 
 Postfix expands `$name` only in `main.cf` parameter values (see

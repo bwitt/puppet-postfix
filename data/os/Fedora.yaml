@@ -2,3 +2,8 @@
 postfix::ldap_packages: ['postfix-ldap']
 postfix::mta_bin_path: '/usr/bin/sendmail.postfix'
 postfix::sendmail_path: '/usr/bin/sendmail.postfix'
+postfix::configs:
+  compatibility_level:
+    value: '3.10'
+  smtp_tls_CAfile:
+    ensure: 'absent'

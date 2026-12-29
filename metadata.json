@@ -13,6 +13,10 @@
       "version_requirement": ">= 4.13.0 < 11.0.0"
     },
     {
+      "name": "puppetlabs/concat",
+      "version_requirement": ">= 9.0.0 < 11.0.0"
+    },
+    {
       "name": "puppet/alternatives",
       "version_requirement": ">= 2.0.0 < 7.0.0"
     },

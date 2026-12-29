@@ -1,8 +1,8 @@
 # @summary Set values in Postfix config file
 #
-# Add/alter/remove options in Postfix main configuration file (main.cf).
-# This uses Augeas to do the editing of the configuration file, as such any
-# configuration value can be used.
+# Add an option to the Postfix main configuration file (main.cf).
+# Puppet manages the whole file, which only contains the options declared with
+# this type, sorted by name.
 #
 # @example Set value for smtp_use_tls
 #   postfix::config { 'smtp_use_tls':
@@ -31,8 +31,8 @@
 #
 # @param ensure
 #   Defines if the config parameter is present, absent or blank.
-#   The special value 'blank', will clear the value for the parameter,
-#   but will not remove it from the config file.
+#   'absent' leaves the parameter out of main.cf, so Postfix uses its built-in default.
+#   The special value 'blank' writes the parameter with an empty value.
 #   Example: `blank`
 #
 # @param value
@@ -55,27 +55,19 @@ define postfix::config (
     fail 'You must define class postfix before using postfix::config!'
   }
 
-  case $ensure {
-    'present': {
-      $changes = "set ${name} '${value}'"
-    }
-    'absent': {
-      $changes = "rm ${name}"
-    }
-    'blank': {
-      $changes = "clear ${name}"
-    }
-    default: {
-      fail "Unknown value for ensure '${ensure}'"
-    }
+  # Turn embedded newlines into continuation lines so a value can't add another parameter
+  $content = $ensure ? {
+    'present' => "${name} = ${value.rstrip.regsubst(/\n[ \t]*/, "\n    ", 'G')}\n",
+    'blank'   => "${name} =\n",
+    default   => undef,
   }
 
-  # TODO: make this a type with an Augeas and a postconf providers.
-  augeas { "manage postfix '${title}'":
-    incl    => "${postfix::confdir}/main.cf",
-    lens    => 'Postfix_Main.lns',
-    changes => $changes,
-    require => File["${postfix::confdir}/main.cf"],
+  if $content {
+    concat::fragment { "postfix main.cf ${title}":
+      target  => "${postfix::confdir}/main.cf",
+      order   => "50_${name}",
+      content => $content,
+    }
   }
 
   Postfix::Config[$title] ~> Class['postfix::service']

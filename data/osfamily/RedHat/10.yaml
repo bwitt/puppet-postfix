@@ -2,3 +2,10 @@
 postfix::alias_maps: 'lmdb:/etc/aliases'
 postfix::ldap_packages: ['postfix-ldap']
 postfix::lookup_table_type: 'lmdb'
+postfix::configs:
+  compatibility_level:
+    value: '3.8'
+  alias_database:
+    value: 'lmdb:/etc/aliases'
+  default_database_type:
+    value: 'lmdb'

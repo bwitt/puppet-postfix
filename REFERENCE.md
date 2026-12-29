@@ -114,7 +114,6 @@ The following parameters are available in the `postfix` class:
 * [`mailq_path`](#-postfix--mailq_path)
 * [`mailx_ensure`](#-postfix--mailx_ensure)
 * [`mailx_package`](#-postfix--mailx_package)
-* [`maincf_source`](#-postfix--maincf_source)
 * [`manage_aliases`](#-postfix--manage_aliases)
 * [`manage_conffiles`](#-postfix--manage_conffiles)
 * [`manage_mailname`](#-postfix--manage_mailname)
@@ -217,7 +216,11 @@ Default value: `{}`
 Data type: `Hash`
 
 A hash of postfix::config resources. The hash containing optional configuration values for main.cf.
-The values are configured using postfix::config.
+The values are configured using postfix::config. Puppet manages the whole main.cf, so any
+setting not declared here or by this module is removed. The module data sets the settings
+each OS packages (e.g. `compatibility_level`, TLS); Hiera merges the hashes, so a key
+replaces a default and `ensure => absent` drops it. Passing `configs` to a resource-like
+class declaration skips Hiera and drops every packaged default.
 Example: `{'message_size_limit': {'value': '51200000'}}`
 
 Default value: `{}`
@@ -371,17 +374,6 @@ Data type: `String[1]`
 Name of package that provides mailx
 
 Default value: `'mailx'`
-
-##### <a name="-postfix--maincf_source"></a>`maincf_source`
-
-Data type: `String`
-
-A string defining the location of a skeleton main.cf file to be used. The default file
-supplied is blank. However, if the main.cf file already exists on the system the contents
-will **NOT** be replaced by the contents from maincf_source.
-Example: `puppet:///modules/some/other/location/main.cf`.
-
-Default value: `"puppet:///modules/${module_name}/main.cf"`
 
 ##### <a name="-postfix--manage_aliases"></a>`manage_aliases`
 
@@ -964,9 +956,9 @@ Default value: `true`
 
 ### <a name="postfix--config"></a>`postfix::config`
 
-Add/alter/remove options in Postfix main configuration file (main.cf).
-This uses Augeas to do the editing of the configuration file, as such any
-configuration value can be used.
+Add an option to the Postfix main configuration file (main.cf).
+Puppet manages the whole file, which only contains the options declared with
+this type, sorted by name.
 
 #### Examples
 
@@ -1019,8 +1011,8 @@ The following parameters are available in the `postfix::config` defined type:
 Data type: `Enum['present', 'absent', 'blank']`
 
 Defines if the config parameter is present, absent or blank.
-The special value 'blank', will clear the value for the parameter,
-but will not remove it from the config file.
+'absent' leaves the parameter out of main.cf, so Postfix uses its built-in default.
+The special value 'blank' writes the parameter with an empty value.
 Example: `blank`
 
 Default value: `'present'`

@@ -59,7 +59,11 @@
 #
 # @param configs
 #   A hash of postfix::config resources. The hash containing optional configuration values for main.cf.
-#   The values are configured using postfix::config.
+#   The values are configured using postfix::config. Puppet manages the whole main.cf, so any
+#   setting not declared here or by this module is removed. The module data sets the settings
+#   each OS packages (e.g. `compatibility_level`, TLS); Hiera merges the hashes, so a key
+#   replaces a default and `ensure => absent` drops it. Passing `configs` to a resource-like
+#   class declaration skips Hiera and drops every packaged default.
 #   Example: `{'message_size_limit': {'value': '51200000'}}`
 #
 # @param hashes
@@ -126,12 +130,6 @@
 #
 # @param mailx_package
 #   Name of package that provides mailx
-#
-# @param maincf_source
-#   A string defining the location of a skeleton main.cf file to be used. The default file
-#   supplied is blank. However, if the main.cf file already exists on the system the contents
-#   will **NOT** be replaced by the contents from maincf_source.
-#   Example: `puppet:///modules/some/other/location/main.cf`.
 #
 # @param manage_aliases
 #   Manage $alias_maps file
@@ -335,7 +333,6 @@ class postfix (
   Optional[Stdlib::Absolutepath] $mailq_path = undef,
   String $mailx_ensure = 'present',
   String[1] $mailx_package = 'mailx',
-  String $maincf_source = "puppet:///modules/${module_name}/main.cf",
   Boolean $manage_aliases = true, # $alias_maps
   Boolean $manage_conffiles = true,
   Boolean $manage_mailname = true,
@@ -460,11 +457,21 @@ class postfix (
   # Kept out of postfix::service: every main.cf change refreshes that class,
   # which would restart postfix instead of reloading it.
   if $restart_on_inet_changes and $service_ensure in ['running', 'true'] {
+    # concat fragments send no refresh events, so track the values in a state file
+    file { "${confdir}/.puppet-inet":
+      ensure  => 'file',
+      content => "inet_interfaces = ${inet_interfaces}\ninet_protocols = ${inet_protocols}\n",
+      group   => $root_group,
+      mode    => '0644',
+      owner   => 'root',
+      seltype => $seltype,
+    }
+
     exec { 'restart postfix on inet change':
       command     => $inet_restart_cmd,
       path        => $facts['path'],
       refreshonly => true,
-      subscribe   => Postfix::Config['inet_interfaces', 'inet_protocols'],
+      subscribe   => File["${confdir}/.puppet-inet"],
       require     => Service['postfix'],
     }
   }

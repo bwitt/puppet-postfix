@@ -4,3 +4,10 @@ postfix::ldap_packages: ['postfix-ldap']
 postfix::lookup_table_type: 'lmdb'
 postfix::mta_bin_path: '/usr/bin/sendmail.postfix'
 postfix::sendmail_path: '/usr/bin/sendmail.postfix'
+postfix::configs:
+  compatibility_level:
+    value: '3.10'
+  alias_database:
+    value: 'lmdb:/etc/aliases'
+  default_database_type:
+    value: 'lmdb'

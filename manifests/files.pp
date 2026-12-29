@@ -11,7 +11,6 @@ class postfix::files {
   $inet_protocols      = $postfix::inet_protocols
   $mail_user           = $postfix::mail_user
   $manage_conffiles    = $postfix::manage_conffiles
-  $maincf_source       = $postfix::maincf_source
   $mastercf_source     = $postfix::mastercf_source
   $mastercf_content    = $postfix::mastercf_content
   $mastercf_template   = $postfix::mastercf_template
@@ -94,14 +93,19 @@ class postfix::files {
   }
 
   # Config files
-  file { "${postfix::confdir}/main.cf":
-    ensure  => 'file',
+  concat { "${postfix::confdir}/main.cf":
+    ensure  => 'present',
     group   => $postfix::root_group,
     mode    => '0644',
     owner   => 'root',
-    replace => false,
     seltype => $postfix::seltype,
-    source  => $maincf_source,
+    notify  => Class['postfix::service'],
+  }
+
+  concat::fragment { 'postfix main.cf header':
+    target  => "${postfix::confdir}/main.cf",
+    order   => '01',
+    content => "# file managed by puppet\n",
   }
 
   postfix::config {

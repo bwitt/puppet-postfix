@@ -1,0 +1,6 @@
+---
+postfix::configs:
+  compatibility_level:
+    value: '3.6'
+  smtp_tls_CApath:
+    value: '/etc/ssl/certs'

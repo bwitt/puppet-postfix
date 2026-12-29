@@ -1,0 +1,4 @@
+---
+lookup_options:
+  postfix::configs:
+    merge: hash

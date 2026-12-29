@@ -7,4 +7,18 @@ postfix::mta_bin_path: '/usr/sbin/sendmail.postfix'
 postfix::mailq_path: '/usr/bin/mailq.postfix'
 postfix::newaliases_path: '/usr/bin/newaliases.postfix'
 postfix::sendmail_path: '/usr/sbin/sendmail.postfix'
-...
+postfix::configs:
+  compatibility_level:
+    value: '2'
+  smtp_tls_CAfile:
+    value: '/etc/pki/tls/certs/ca-bundle.crt'
+  smtp_tls_CApath:
+    value: '/etc/pki/tls/certs'
+  smtp_tls_security_level:
+    value: 'may'
+  smtpd_tls_cert_file:
+    value: '/etc/pki/tls/certs/postfix.pem'
+  smtpd_tls_key_file:
+    value: '/etc/pki/tls/private/postfix.key'
+  smtpd_tls_security_level:
+    value: 'may'

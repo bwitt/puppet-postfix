@@ -2,4 +2,22 @@
 postfix::mailx_package: 'bsd-mailx'
 postfix::master_os_template: 'postfix/master.cf.debian.erb'
 postfix::ldap_packages: ['postfix-ldap']
-...
+postfix::configs:
+  biff:
+    value: 'no'
+  mailbox_size_limit:
+    value: '0'
+  myhostname:
+    value: '%{facts.networking.fqdn}'
+  recipient_delimiter:
+    value: '+'
+  smtp_tls_security_level:
+    value: 'may'
+  smtp_tls_session_cache_database:
+    value: 'btree:${data_directory}/smtp_scache'
+  smtpd_tls_cert_file:
+    value: '/etc/ssl/certs/ssl-cert-snakeoil.pem'
+  smtpd_tls_key_file:
+    value: '/etc/ssl/private/ssl-cert-snakeoil.key'
+  smtpd_tls_security_level:
+    value: 'may'

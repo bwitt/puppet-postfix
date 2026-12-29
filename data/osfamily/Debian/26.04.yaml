@@ -1,0 +1,8 @@
+---
+postfix::configs:
+  compatibility_level:
+    value: '3.9'
+  cyrus_sasl_config_path:
+    value: '/etc/postfix/sasl'
+  smtp_tls_CAfile:
+    value: '/etc/ssl/certs/ca-certificates.crt'

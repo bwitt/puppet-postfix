@@ -21,6 +21,29 @@ describe 'postfix' do
     it { is_expected.to contain_postfix__config('alias_maps').with_value('lmdb:/etc/aliases') }
     it { is_expected.to contain_postfix__config('sendmail_path').with_value('/usr/bin/sendmail.postfix') }
     it { is_expected.to contain_alternatives('mta').with_path('/usr/bin/sendmail.postfix') }
+    it { is_expected.to contain_postfix__config('compatibility_level').with_value('3.10') }
+    it { is_expected.to contain_postfix__config('default_database_type').with_value('lmdb') }
+    it { is_expected.to contain_postfix__config('alias_database').with_value('lmdb:/etc/aliases') }
+  end
+
+  # Not in metadata.json
+  context 'on Fedora' do
+    let(:facts) do
+      on_supported_os['redhat-10-x86_64'].merge(
+        os: {
+          'name' => 'Fedora',
+          'family' => 'RedHat',
+          'release' => { 'full' => '45', 'major' => '45' },
+          'distro' => {},
+          'selinux' => { 'enabled' => true },
+        },
+      )
+    end
+
+    it { is_expected.to compile.with_all_deps }
+    it { is_expected.to contain_postfix__config('compatibility_level').with_value('3.10') }
+    # RedHat.yaml sets it, Fedora.yaml drops it with ensure absent
+    it { is_expected.not_to contain_concat__fragment('postfix main.cf smtp_tls_CAfile') }
   end
 
   on_supported_os.each do |os, facts|
@@ -85,19 +108,10 @@ describe 'postfix' do
         it {
           is_expected.to contain_exec('restart postfix on inet change').with(
             refreshonly: true,
-            subscribe: ['Postfix::Config[inet_interfaces]', 'Postfix::Config[inet_protocols]'],
+            subscribe: "File[#{postfix_path}/.puppet-inet]",
           ).that_requires('Service[postfix]')
         }
 
-        case [facts[:os]['family'], facts[:os]['release']['major']]
-        when %w[RedHat 10]
-          it { is_expected.to contain_augeas("manage postfix 'alias_maps'").with_changes("set alias_maps 'lmdb:/etc/aliases'") }
-        else
-          it { is_expected.to contain_augeas("manage postfix 'alias_maps'").with_changes("set alias_maps 'hash:/etc/aliases'") }
-        end
-        it { is_expected.to contain_augeas("manage postfix 'myorigin'").with_changes("set myorigin 'foo.example.com'") }
-        it { is_expected.to contain_augeas("manage postfix 'inet_interfaces'").with_changes("set inet_interfaces 'loopback-only'") }
-        it { is_expected.to contain_augeas("manage postfix 'inet_protocols'").with_changes("set inet_protocols 'all'") }
         it { is_expected.to contain_file(postfix_master_cf_path).without_content(%r{-o fallback_relay=}) }
         it { is_expected.to contain_file(postfix_master_cf_path).with_content(%r{^smtp      inet }) }
         it { is_expected.to contain_file(postfix_master_cf_path).without_content(%r{^\S+:smtp }) }
@@ -108,7 +122,7 @@ describe 'postfix' do
           it { is_expected.to contain_file('/etc/mailname').without('seltype').with_content("foo.example.com\n") }
           it { is_expected.to contain_file('/etc/aliases').without('seltype').with_content("# file managed by puppet\n") }
           it { is_expected.to contain_file(postfix_master_cf_path).without('seltype') }
-          it { is_expected.to contain_file(postfix_main_cf_path).without('seltype') }
+          it { is_expected.to contain_concat(postfix_main_cf_path).without('seltype') }
 
           it {
             is_expected.to contain_service('postfix').with(
@@ -124,14 +138,11 @@ describe 'postfix' do
           it { is_expected.to contain_package('mailx') }
           it { is_expected.to contain_file('/etc/mailname').with_seltype('postfix_etc_t').with_content("foo.example.com\n") }
           it { is_expected.to contain_file(postfix_master_cf_path).with_seltype('postfix_etc_t') }
-          it { is_expected.to contain_file(postfix_main_cf_path).with_seltype('postfix_etc_t') }
+          it { is_expected.to contain_concat(postfix_main_cf_path).with_seltype('postfix_etc_t') }
 
           it { is_expected.to contain_postfix__config('sendmail_path').with_value('/usr/sbin/sendmail.postfix') }
           it { is_expected.to contain_postfix__config('newaliases_path').with_value('/usr/bin/newaliases.postfix') }
           it { is_expected.to contain_postfix__config('mailq_path').with_value('/usr/bin/mailq.postfix') }
-          it { is_expected.to contain_augeas("manage postfix 'sendmail_path'") }
-          it { is_expected.to contain_augeas("manage postfix 'newaliases_path'") }
-          it { is_expected.to contain_augeas("manage postfix 'mailq_path'") }
           it { is_expected.to contain_alternatives('mta').with_path('/usr/sbin/sendmail.postfix') }
 
           context 'when on release 8', if: facts[:os]['family'] == 'RedHat' && facts[:operatingsystemmajrelease] == '8' do # rubocop:disable RSpec/MultipleMemoizedHelpers
@@ -217,12 +228,6 @@ describe 'postfix' do
         else
           it { is_expected.to contain_postfix__config('alias_maps').with_value('hash:/etc/aliases') }
         end
-        case [facts[:os]['family'], facts[:os]['release']['major']]
-        when %w[RedHat 10]
-          it { is_expected.to contain_augeas("manage postfix 'alias_maps'").with_changes("set alias_maps 'lmdb:/etc/aliases'") }
-        else
-          it { is_expected.to contain_augeas("manage postfix 'alias_maps'").with_changes("set alias_maps 'hash:/etc/aliases'") }
-        end
         it { is_expected.to contain_postfix__config('inet_interfaces').with_value('localhost2') }
 
         case facts[:os]['family']
@@ -258,7 +263,7 @@ describe 'postfix' do
             )
           }
 
-          it { is_expected.to contain_file(postfix_main_cf_path).without('seltype') }
+          it { is_expected.to contain_concat(postfix_main_cf_path).without('seltype') }
 
           it {
             is_expected.to contain_service('postfix').with(
@@ -376,19 +381,14 @@ describe 'postfix' do
           case [facts[:os]['family'], facts[:os]['release']['major']]
           when %w[RedHat 10]
             is_expected.to contain_postfix__config('virtual_alias_maps').with_value("lmdb:#{postfix_virtual_path}")
-            is_expected.to contain_augeas("manage postfix 'virtual_alias_maps'").with_changes("set virtual_alias_maps 'lmdb:#{postfix_virtual_path}'")
             is_expected.to contain_postfix__config('transport_maps').with_value("lmdb:#{postfix_transport_path}")
-            is_expected.to contain_augeas("manage postfix 'transport_maps'").with_changes("set transport_maps 'lmdb:#{postfix_transport_path}'")
 
           else
             is_expected.to contain_postfix__config('virtual_alias_maps').with_value("hash:#{postfix_virtual_path}")
-            is_expected.to contain_augeas("manage postfix 'virtual_alias_maps'").with_changes("set virtual_alias_maps 'hash:#{postfix_virtual_path}'")
             is_expected.to contain_postfix__config('transport_maps').with_value("hash:#{postfix_transport_path}")
-            is_expected.to contain_augeas("manage postfix 'transport_maps'").with_changes("set transport_maps 'hash:#{postfix_transport_path}'")
 
           end
           is_expected.to contain_postfix__config('mailman_destination_recipient_limit').with_value('1')
-          is_expected.to contain_augeas("manage postfix 'mailman_destination_recipient_limit'").with_changes("set mailman_destination_recipient_limit '1'")
           is_expected.to contain_postfix__hash(postfix_transport_path).with_ensure('present')
           is_expected.to contain_postfix__hash(postfix_virtual_path).with_ensure('present')
           is_expected.to contain_postfix__map(postfix_transport_path).with_ensure('present')
@@ -527,14 +527,14 @@ describe 'postfix' do
           when %w[RedHat 10]
             is_expected.to contain_postfix__config('virtual_alias_maps').with_value("lmdb:#{postfix_virtual_path}")
             is_expected.to contain_postfix__config('transport_maps').with_value("lmdb:#{postfix_transport_path}")
-            is_expected.to contain_augeas("manage postfix 'virtual_alias_maps'").with_changes("set virtual_alias_maps 'lmdb:#{postfix_virtual_path}'")
-            is_expected.to contain_augeas("manage postfix 'transport_maps'").with_changes("set transport_maps 'lmdb:#{postfix_transport_path}'")
+            is_expected.to contain_postfix__config('virtual_alias_maps').with_value("lmdb:#{postfix_virtual_path}")
+            is_expected.to contain_postfix__config('transport_maps').with_value("lmdb:#{postfix_transport_path}")
 
           else
             is_expected.to contain_postfix__config('virtual_alias_maps').with_value("hash:#{postfix_virtual_path}")
             is_expected.to contain_postfix__config('transport_maps').with_value("hash:#{postfix_transport_path}")
-            is_expected.to contain_augeas("manage postfix 'virtual_alias_maps'").with_changes("set virtual_alias_maps 'hash:#{postfix_virtual_path}'")
-            is_expected.to contain_augeas("manage postfix 'transport_maps'").with_changes("set transport_maps 'hash:#{postfix_transport_path}'")
+            is_expected.to contain_postfix__config('virtual_alias_maps').with_value("hash:#{postfix_virtual_path}")
+            is_expected.to contain_postfix__config('transport_maps').with_value("hash:#{postfix_transport_path}")
           end
         end
 
@@ -568,13 +568,10 @@ describe 'postfix' do
             )
           end
 
-          it 'contain postfix::config types and augeas' do
+          it 'contain postfix::config types' do
             is_expected.to contain_postfix__config('masquerade_classes').with_value('envelope_sender')
-            is_expected.to contain_augeas("manage postfix 'masquerade_classes'")
             is_expected.to contain_postfix__config('masquerade_domains').with_value('host.example.com example.com')
-            is_expected.to contain_augeas("manage postfix 'masquerade_domains'")
             is_expected.to contain_postfix__config('masquerade_exceptions').with_value('root')
-            is_expected.to contain_augeas("manage postfix 'masquerade_exceptions'")
           end
         end
 
@@ -614,7 +611,6 @@ describe 'postfix' do
 
         it 'sets mydestination' do
           is_expected.to contain_postfix__config('mydestination').with_value('example.org, example.com, localhost.localdomain, localhost')
-          is_expected.to contain_augeas("manage postfix 'mydestination'").with_changes("set mydestination 'example.org, example.com, localhost.localdomain, localhost'")
         end
       end
 
@@ -630,7 +626,6 @@ describe 'postfix' do
 
         it 'mynetworks is configured' do
           is_expected.to contain_postfix__config('mynetworks').with_value('127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128 192.168.0.0/24')
-          is_expected.to contain_augeas("manage postfix 'mynetworks'").with_changes("set mynetworks '127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128 192.168.0.0/24'")
         end
       end
 
@@ -652,7 +647,6 @@ describe 'postfix' do
 
         it 'a relayhost is configured' do
           is_expected.to contain_postfix__config('relayhost').with_value('relay.example.org')
-          is_expected.to contain_augeas("manage postfix 'relayhost'").with_changes("set relayhost 'relay.example.org'")
         end
       end
 
@@ -661,7 +655,6 @@ describe 'postfix' do
 
         it { is_expected.to compile.with_all_deps }
         it { is_expected.to contain_postfix__config('relayhost').with_value('[relay.example.org]:587') }
-        it { is_expected.to contain_augeas("manage postfix 'relayhost'").with_changes("set relayhost '[relay.example.org]:587'") }
 
         context "with relayhost => 'direct'" do # rubocop:disable RSpec/MultipleMemoizedHelpers
           let(:params) { { relayhost: 'direct' } }
@@ -716,15 +709,11 @@ describe 'postfix' do
           case [facts[:os]['family'], facts[:os]['release']['major']]
           when %w[RedHat 10]
             is_expected.to contain_postfix__config('virtual_alias_maps').with_value("lmdb:#{postfix_virtual_path}")
-            is_expected.to contain_augeas("manage postfix 'virtual_alias_maps'").with_changes("set virtual_alias_maps 'lmdb:#{postfix_virtual_path}'")
             is_expected.to contain_postfix__config('transport_maps').with_value("lmdb:#{postfix_transport_path}")
-            is_expected.to contain_augeas("manage postfix 'transport_maps'").with_changes("set transport_maps 'lmdb:#{postfix_transport_path}'")
 
           else
             is_expected.to contain_postfix__config('virtual_alias_maps').with_value("hash:#{postfix_virtual_path}")
-            is_expected.to contain_augeas("manage postfix 'virtual_alias_maps'").with_changes("set virtual_alias_maps 'hash:#{postfix_virtual_path}'")
             is_expected.to contain_postfix__config('transport_maps').with_value("hash:#{postfix_transport_path}")
-            is_expected.to contain_augeas("manage postfix 'transport_maps'").with_changes("set transport_maps 'hash:#{postfix_transport_path}'")
           end
         end
 
@@ -872,7 +861,6 @@ describe 'postfix' do
 
         it 'updates main.cf with the specified contents' do
           is_expected.to contain_postfix__config('message_size_limit').with_value('51200000')
-          is_expected.to contain_augeas("manage postfix 'message_size_limit'").with_changes("set message_size_limit '51200000'")
         end
       end
 
@@ -1007,6 +995,96 @@ describe 'postfix' do
           )
           is_expected.to contain_exec('generate a_map.db')
           is_expected.to contain_file('postfix map a_map')
+        end
+      end
+
+      context 'with main.cf' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+        let(:root_group) { (facts[:os]['family'] == 'FreeBSD') ? 'wheel' : 'root' }
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_concat(postfix_main_cf_path).with(owner: 'root', group: root_group, mode: '0644') }
+        it { is_expected.not_to contain_file(postfix_main_cf_path) }
+        it { is_expected.to contain_concat__fragment('postfix main.cf header').with(target: postfix_main_cf_path, order: '01', content: "# file managed by puppet\n") }
+        it { is_expected.to contain_concat__fragment('postfix main.cf myorigin').with(target: postfix_main_cf_path, content: "myorigin = foo.example.com\n") }
+        it { is_expected.to contain_concat(postfix_main_cf_path).that_notifies('Class[postfix::service]') }
+
+        # concat fragments send no refresh events, so a state file triggers the restart
+        it { is_expected.to contain_file("#{postfix_path}/.puppet-inet").with_content("inet_interfaces = loopback-only\ninet_protocols = all\n") }
+
+        context 'with configs in Hiera' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+          let(:hiera_config) { 'spec/fixtures/hiera/hiera.yaml' }
+
+          it { is_expected.to contain_concat__fragment('postfix main.cf compatibility_level').with_content("compatibility_level = 3.10\n") }
+          it { is_expected.not_to contain_concat__fragment('postfix main.cf smtp_tls_security_level') }
+          it { is_expected.to contain_postfix__config('message_size_limit').with_value('51200000') }
+
+          it { is_expected.to contain_postfix__config('smtpd_tls_security_level').with_value('may') } if %w[Debian RedHat].include?(facts[:os]['family'])
+        end
+
+        context 'with configs passed as a class parameter' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+          let(:params) { { configs: { 'message_size_limit' => { 'value' => '51200000' } } } }
+
+          it { is_expected.to contain_postfix__config('message_size_limit').with_value('51200000') }
+          it { is_expected.not_to contain_postfix__config('compatibility_level') }
+        end
+
+        context 'with the packaged distribution defaults' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+          let(:compatibility_level) do
+            case facts[:os]['family']
+            when 'Debian' then { '12' => '3.6', '13' => '3.9', '22.04' => '3.6', '24.04' => '3.6', '26.04' => '3.9' }[facts[:os]['release']['major']]
+            when 'RedHat' then { '8' => '2', '9' => '2', '10' => '3.8' }[facts[:os]['release']['major']]
+            else '3.9'
+            end
+          end
+
+          it { is_expected.to contain_postfix__config('compatibility_level').with_value(compatibility_level) }
+          it { is_expected.to contain_postfix__config('smtp_tls_security_level').with_value('may') }
+
+          if %w[Debian RedHat].include?(facts[:os]['family'])
+            it { is_expected.to contain_postfix__config('smtpd_tls_security_level').with_value('may') }
+
+            it { is_expected.to contain_postfix__config('mailbox_size_limit').with_value('0') } if facts[:os]['family'] == 'Debian'
+            it { is_expected.to contain_postfix__config('recipient_delimiter').with_value('+') } if facts[:os]['family'] == 'Debian'
+            it { is_expected.to contain_postfix__config('myhostname').with_value(facts[:networking]['fqdn']) } if facts[:os]['family'] == 'Debian'
+            it { is_expected.to contain_postfix__config('cyrus_sasl_config_path').with_value('/etc/postfix/sasl') } if %w[13 26.04].include?(facts[:os]['release']['major'])
+
+            it { is_expected.to contain_postfix__config('default_database_type').with_value('lmdb') } if facts[:os]['family'] == 'RedHat' && facts[:os]['release']['major'] == '10'
+            it { is_expected.to contain_postfix__config('alias_database').with_value('lmdb:/etc/aliases') } if facts[:os]['family'] == 'RedHat' && facts[:os]['release']['major'] == '10'
+          end
+        end
+
+        if os == 'debian-12-x86_64'
+          context 'with mta and relayhost direct' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+            let(:params) { { mta: true, relayhost: 'direct' } }
+
+            it 'renders the whole main.cf sorted by parameter name' do
+              fragments = catalogue.resources.select { |r| r.type == 'Concat::Fragment' && r[:target] == postfix_main_cf_path }
+              content = fragments.sort_by { |r| r[:order].to_s }.map { |r| r[:content] }.join
+              expect(content).to eq(<<~MAINCF)
+                # file managed by puppet
+                alias_maps = hash:/etc/aliases
+                biff = no
+                compatibility_level = 3.6
+                inet_interfaces = loopback-only
+                inet_protocols = all
+                mailbox_size_limit = 0
+                mydestination = $myhostname, localhost.$mydomain, localhost
+                myhostname = foo.example.com
+                mynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128
+                myorigin = foo.example.com
+                recipient_delimiter = +
+                relayhost =
+                smtp_tls_CApath = /etc/ssl/certs
+                smtp_tls_security_level = may
+                smtp_tls_session_cache_database = btree:${data_directory}/smtp_scache
+                smtpd_tls_cert_file = /etc/ssl/certs/ssl-cert-snakeoil.pem
+                smtpd_tls_key_file = /etc/ssl/private/ssl-cert-snakeoil.key
+                smtpd_tls_security_level = may
+                transport_maps = hash:/etc/postfix/transport
+                virtual_alias_maps = hash:/etc/postfix/virtual
+              MAINCF
+            end
+          end
         end
       end
     end
